@@ -54,7 +54,7 @@ https://dbdiagram.io/d/strava-data-platform-6971e618bd82f5fce242d2ec
 - Python (API ingestion)
 - PostgreSQL
 - dbt
-- Looker
+- Looker Studio
 - GitHub
 
 ---
@@ -81,16 +81,52 @@ https://dbdiagram.io/d/strava-data-platform-6971e618bd82f5fce242d2ec
     |   |   └── .env
     │   ├── requirements.txt
     │   └── README.md
-    ├── transformations/               # dbt project (planned)
+    ├── transformations/               # dbt project
     │   ├── models/
-    │   │   ├── staging/               # stg_* models
-    │   │   └── dwh/                 # facts & dimensions
-    |   |   └── analytics/ 
+    │   │   ├── staging/               # stg_* models + sources.yml
+    │   │   ├── dwh/                   # facts & dimensions (+ dim_ftp.yml / dim_ftp.md docs)
+    │   │   └── analytics/             # marts used by the dashboard
+    │   │       ├── virtual_cycling_summary.sql
+    │   │       ├── virtual_cycling_summary.yml   # model & column docs + tests
+    │   │       ├── exposures.yml                 # Looker Studio dashboard exposure
     │   │       └── README.md
     ├── README.md
     └── LICENSE
 
 
+
+---
+
+## Documentation & Lineage
+
+Models are documented in YAML files next to their SQL (one `.yml` per model), with
+descriptions, grain and data tests. The Looker Studio dashboard is registered as a
+dbt **exposure** (`virtual_cycling_looker_studio_dashboard`) that depends on
+`virtual_cycling_summary`, so the full lineage runs from the raw Strava source to the
+dashboard:
+
+    raw.strava_activities → stg_strava_activities → fact_all_activities
+      → fact_hr_efficiency / fact_activity_power_zone (+ dim_ftp, dim_power_zones,
+        dim_hr_zones, dim_date, dim_athlete)
+      → virtual_cycling_summary → Virtual Cycling Dashboard (exposure)
+
+**View the lineage**
+
+```bash
+cd transformations
+dbt docs generate
+dbt docs serve        # open the site → Exposures → Virtual Cycling Dashboard → lineage button
+```
+
+In VS Code with the dbt extension, open a model's `.sql` file (not the `.yml`) to see
+its lineage in the lineage panel.
+
+**dbt version notes**
+- The project is run with dbt-core + `dbt-postgres` (as in GitHub Actions).
+- dbt v2 treats Postgres as an experimental adapter: set
+  `DBT_ALLOW_EXPERIMENTAL_ADAPTERS=true` (the VS Code workspace settings in
+  `.vscode/settings.json` already pass it to the dbt extension).
+- Data tests use the `arguments:` / `config:` format required by dbt v2.
 
 ---
 
@@ -111,13 +147,14 @@ https://dbdiagram.io/d/strava-data-platform-6971e618bd82f5fce242d2ec
 | 2026-01-25 | Added another readme + data lineage |
 | 2026-01-26 | Designed Architecture |
 | 2026-01-26 | Finalized 1st Looker Version |
+| 2026-11-30 | dbt model documentation (`dim_ftp`, `virtual_cycling_summary`) and dashboard exposure added; data tests migrated to dbt v2 format |
 
 
 ### Planned Next Steps
 
 | Priority | Task | Deadline
 |--------|------|--------|
-| Medium | Add PK constraints in schema.yml to align with dbdiagram | 2026-01-27/Feb
+| Medium | Add PK constraints in virtual_cycling_summary.yml to align with dbdiagram | 2026-01-27/Feb
 | Medium | Finalize all documentations | February |
 
 

@@ -1,0 +1,29 @@
+version: 2
+
+exposures:
+  - name: virtual_cycling_looker_studio_dashboard
+    label: Virtual Cycling Dashboard
+    type: dashboard
+    url: https://lookerstudio.google.com/reporting/433ef4e1-9d53-4432-bb01-5f3a14883e9e
+    description: >
+      Looker Studio dashboard tracking Virtual (Zwift) cycling training load,
+      physiological efficiency and performance over time. Reads only from the
+      `virtual_cycling_summary` mart (one row per athlete per calendar day,
+      including rest days with ride_count = 0).
+
+      **Overview page:** KPI tiles (duration, distance, average heart rate,
+      average power, average speed), distance and average speed over time,
+      a ride-level details table, and ride distribution by heart rate zone
+      and power zone.
+
+      **Performance Trends page:** KPI tiles (average daily load, watts per BPM,
+      intensity factor), efficiency factor and watts per BPM over time, an
+      intensity/TSS table per activity, and daily TSS against 7-day (acute)
+      and 28-day (chronic) rolling TSS.
+
+      Planned but not yet built: Zone Distribution (time-in-zone) and
+      Recent Activity Log pages.
+    depends_on:
+      - ref('virtual_cycling_summary')
+    owner:
+      name: Kristina Artemenkova
