@@ -4,6 +4,7 @@
 # Python
 __pycache__/
 *.pyc
+*.venv
 
 # Environment & secrets
 .env
@@ -17,3 +18,8 @@ data/
 transformations/target/
 transformations/logs/
 transformations/dbt_packages/
+
+# Logs
+*.logs/
+# dbt dependencies
+dbt_internal_packages/

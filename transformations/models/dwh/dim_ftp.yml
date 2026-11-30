@@ -1,0 +1,138 @@
+version: 2
+
+models:
+  - name: dim_ftp
+    description: >
+      FTP (Functional Threshold Power) test history per athlete, with a validity window
+      for each test so downstream models can look up the FTP that applied on a given date.
+      Used by dim_power_zones, fact_all_activities and fact_hr_efficiency.
+
+      **Grain:** one row per FTP test (`ftp_id`), i.e. one row per athlete per test date.
+
+      Source data is currently hardcoded in the model as an inline `values` list.
+      Per the SQL comment, this model is planned to be migrated to a manually maintained
+      source table in Neon DB to support more athletes. The table is fully rebuilt on every run.
+
+    data_tests:
+      # Grain: an athlete should not have two FTP tests on the same date,
+      # otherwise the validity windows become ambiguous.
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - athlete_id
+              - test_date
+
+      # Validity window must not end before it starts.
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "valid_to >= valid_from"
+          config:
+            where: "valid_to is not null"
+
+      # is_current is hardcoded, so check it agrees with the calculated validity window
+      # (the latest test per athlete is the only one with an open-ended valid_to).
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "is_current = (valid_to is null)"
+
+      # Each athlete should have at most one current FTP.
+      - unique:
+          arguments:
+            column_name: athlete_id
+          config:
+            where: "is_current"
+
+    columns:
+      - name: ftp_id
+        data_type: integer
+        description: Primary key. Identifier of the FTP test record (assigned manually in the inline data).
+        data_tests:
+          - unique
+          - not_null
+
+      - name: athlete_id
+        data_type: integer
+        description: >
+          Identifier of the athlete who did the test. Used to join to activities
+          (stg_strava_activities.athlete_id).
+        data_tests:
+          - not_null
+
+      - name: ftp_watts
+        data_type: integer
+        description: >
+          Functional Threshold Power result of the test, in watts. Used as the base for
+          power zones (dim_power_zones) and for intensity factor / TSS in fact_all_activities.
+        data_tests:
+          - not_null
+          # Downstream divides by ftp_watts (wrapped in nullif), so 0 would silently produce null metrics.
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: false
+
+      - name: ftp_wkg
+        data_type: numeric
+        description: >
+          FTP relative to body weight, in watts per kilogram, as recorded with the test.
+          Entered manually, not calculated in this model (body weight is not stored here).
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: false
+
+      - name: test_date
+        data_type: date
+        description: Date the FTP test was performed.
+        data_tests:
+          - not_null
+
+      - name: valid_from
+        data_type: date
+        description: >
+          First date (inclusive) this FTP value applies. Always equal to test_date.
+          {{ doc('dim_ftp_validity_window') }}
+        data_tests:
+          - not_null
+
+      - name: valid_to
+        data_type: timestamp without time zone
+        description: >
+          Last date (inclusive) this FTP value applies: the athlete's next test date minus one day.
+          Null for the athlete's latest test (still in force).
+          {{ doc('dim_ftp_validity_window') }}
+
+      - name: next_retest_due
+        data_type: timestamp without time zone
+        description: >
+          Date a re-test is due, calculated as test_date + 6 weeks. Calculated for every row,
+          including tests that have already been replaced by a newer one.
+
+      - name: test_type
+        data_type: text
+        description: >
+          Test protocol used, as entered manually. Current values are 'Standart 20 min'
+          and 'Unknown'.
+        data_tests:
+          - not_null
+
+      - name: test_notes
+        data_type: text
+        description: >
+          Free-text notes about the test (planned: overall feelings during the test and food).
+          Not populated yet: always null in the current implementation.
+
+      - name: is_current
+        data_type: boolean
+        description: >
+          True for the FTP value currently in force for the athlete. Entered manually,
+          not derived; expected to be true only for the athlete's latest test (valid_to is null).
+        data_tests:
+          - not_null
+
+      - name: created_at
+        data_type: timestamp with time zone
+        description: >
+          Timestamp of the dbt run that built the table (now()). Not the time the test
+          record was created, and it changes on every rebuild.
